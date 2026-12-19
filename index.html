@@ -1,0 +1,94 @@
+<!doctype html>
+<html lang="tr">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>Ankara Dolmuşçu 3D</title>
+<style>
+*{box-sizing:border-box}html,body{margin:0;height:100%;overflow:hidden;background:#101923;font-family:system-ui,-apple-system,Arial;color:#fff;touch-action:none}
+canvas{display:block;width:100vw;height:100vh}
+#hud{position:fixed;inset:0;pointer-events:none}
+.pill{background:#101923d9;border:1px solid #ffffff25;border-radius:14px;padding:8px 12px;box-shadow:0 4px 18px #0006;font-weight:700;text-shadow:0 1px 2px #000}
+#top{position:absolute;top:env(safe-area-inset-top,8px);left:10px;right:10px;display:flex;justify-content:space-between;gap:7px;flex-wrap:wrap}
+#route{position:absolute;top:65px;left:50%;transform:translateX(-50%);white-space:nowrap;font-size:12px}
+#msg{position:absolute;top:27%;left:50%;transform:translate(-50%,-50%);background:#07111ddd;border:1px solid #ffffff44;border-radius:18px;padding:13px 18px;text-align:center;max-width:85%;font-weight:700;display:none}
+#controls{position:absolute;bottom:calc(14px + env(safe-area-inset-bottom));left:0;right:0;display:flex;align-items:end;justify-content:space-between;padding:0 18px;gap:12px}
+.cluster{display:flex;gap:10px;align-items:end}
+.ctrl{pointer-events:auto;border:2px solid #ffffff66;background:#172b3de6;color:white;border-radius:50%;width:68px;height:68px;font-size:25px;font-weight:900;box-shadow:0 5px 0 #07111d;touch-action:none}
+.ctrl:active,.ctrl.down{background:#f0a72b;color:#17202a;transform:translateY(3px);box-shadow:0 2px 0 #07111d}
+#gas{width:76px;height:88px;border-radius:20px;background:#16834feF;font-size:15px}#brake{width:68px;height:78px;border-radius:20px;background:#b73737ed;font-size:14px}
+#start{pointer-events:auto;position:absolute;left:50%;top:53%;transform:translate(-50%,-50%);border:0;border-radius:16px;padding:16px 25px;background:#f4ad32;color:#17202a;font-size:18px;font-weight:900;box-shadow:0 6px 0 #8e5613}
+#hint{position:absolute;bottom:112px;left:50%;transform:translateX(-50%);font-size:11px;white-space:nowrap;color:#d9e5ee;text-shadow:0 2px 3px #000}
+@media(min-width:700px){#controls{padding:0 5vw}.ctrl{width:78px;height:78px}}
+</style>
+</head>
+<body>
+<canvas id="game"></canvas>
+<div id="hud">
+ <div id="top"><div class="pill" id="cash">💵 0 ₺</div><div class="pill" id="pass">👥 0 yolcu</div><div class="pill" id="fuel">⛽ %100</div><div class="pill" id="rating">⭐ 5.0</div></div>
+ <div class="pill" id="route">KIZILAY → SIHHİYE → ULUS → DIŞKAPI → KEÇİÖREN</div>
+ <div id="msg"></div>
+ <button id="start">SEFERE BAŞLA</button>
+ <div id="hint">Duraklarda yavaşla • Yolcuları al • Trafiğe dikkat et</div>
+ <div id="controls">
+  <div class="cluster"><button class="ctrl" id="left">◀</button><button class="ctrl" id="right">▶</button></div>
+  <div class="cluster"><button class="ctrl" id="brake">FREN</button><button class="ctrl" id="gas">GAZ ▲</button></div>
+ </div>
+</div>
+<script>
+(()=>{
+const c=document.getElementById('game'),ctx=c.getContext('2d');
+let W,H,dpr,started=false,speed=0,steer=0,lane=0,dist=0,cash=0,fuel=100,passengers=0,rating=5,stopIndex=0,stopTimer=0,msgTimer=0,traffic=[],walkers=[],time=0;
+const stops=['KIZILAY','SIHHİYE','ULUS','DIŞKAPI','KEÇİÖREN'];
+function resize(){dpr=Math.min(devicePixelRatio||1,2);W=innerWidth;H=innerHeight;c.width=W*dpr;c.height=H*dpr;ctx.setTransform(dpr,0,0,dpr,0,0)}
+addEventListener('resize',resize);resize();
+function rnd(a,b){return a+Math.random()*(b-a)}
+function spawn(){traffic=Array.from({length:7},(_,i)=>({z:rnd(.1,1.2),x:rnd(-1,1),color:['#d9dce0','#b83b32','#d1a82c','#273f57','#eeeeee'][i%5],type:i%3===0?'van':'car'}));walkers=Array.from({length:8},(_,i)=>({side:i%2?1:-1,z:rnd(.2,1.15),shirt:['#d44d43','#3b81ad','#e1b54c','#5d9a70'][i%4],phase:rnd(0,6)}))}
+spawn();
+function roadY(z){return H*.38+z*z*H*.68}
+function roadHalf(z){return W*(.08+z*.52)}
+function drawRoad(){
+ const sky=ctx.createLinearGradient(0,0,0,H*.55);sky.addColorStop(0,'#6da7cf');sky.addColorStop(1,'#d7c6a3');ctx.fillStyle=sky;ctx.fillRect(0,0,W,H);
+ // distant Ankara skyline and hills
+ ctx.fillStyle='#657b78';ctx.beginPath();ctx.moveTo(0,H*.43);for(let x=0;x<=W;x+=W/8)ctx.lineTo(x,H*.28+Math.sin(x*.012)*H*.045);ctx.lineTo(W,H*.48);ctx.fill();
+ for(let side of [-1,1]){ctx.fillStyle='#b7a58a';ctx.beginPath();ctx.moveTo(W/2+side*W*.08,H*.39);ctx.lineTo(side<0?0:W,H*.33);ctx.lineTo(side<0?0:W,H*.58);ctx.lineTo(W/2+side*W*.62,H);ctx.fill();
+ for(let i=0;i<9;i++){let z=i/9,y=H*.33+z*z*H*.5,x=W/2+side*(W*.12+z*W*.39);ctx.fillStyle=['#b5a18a','#d2b99a','#8f9a91'][i%3];ctx.fillRect(x,y, W*(.025+z*.025),H*(.05+z*.04));ctx.fillStyle='#4b5355';for(let j=0;j<3;j++)ctx.fillRect(x+5+j*8,y+8,4,6)}}
+ ctx.fillStyle='#353b40';ctx.beginPath();ctx.moveTo(W*.42,H*.39);ctx.lineTo(W*.58,H*.39);ctx.lineTo(W*1.08,H);ctx.lineTo(-W*.08,H);ctx.fill();
+ ctx.fillStyle='#e5d6a0';ctx.beginPath();ctx.moveTo(W*.415,H*.39);ctx.lineTo(W*.425,H*.39);ctx.lineTo(W*.02,H);ctx.lineTo(0,H);ctx.fill();ctx.beginPath();ctx.moveTo(W*.575,H*.39);ctx.lineTo(W*.585,H*.39);ctx.lineTo(W,H);ctx.lineTo(W*.98,H);ctx.fill();
+ // lane markings
+ for(let i=0;i<9;i++){let z=((i/9+dist*.001)%1),y=roadY(z),hw=roadHalf(z);ctx.strokeStyle='#f3e8c8';ctx.lineWidth=1+z*4;ctx.setLineDash([18*z+2,18*z+5]);ctx.beginPath();ctx.moveTo(W/2,y);ctx.lineTo(W/2,y+1);ctx.stroke();ctx.setLineDash([])}
+ // sidewalk stripe
+ ctx.fillStyle='#c5b6a1';ctx.fillRect(0,H*.49,W*.12,H*.51);ctx.fillRect(W*.88,H*.49,W*.12,H*.51);
+}
+function person(x,y,s,color,phase){ctx.save();ctx.translate(x,y);ctx.scale(s,s);ctx.strokeStyle='#20252a';ctx.lineWidth=2;ctx.beginPath();ctx.moveTo(-3,0);ctx.lineTo(-5,12+Math.sin(time*8+phase)*2);ctx.moveTo(3,0);ctx.lineTo(5,12-Math.sin(time*8+phase)*2);ctx.stroke();ctx.fillStyle=color;ctx.fillRect(-6,-15,12,17);ctx.fillStyle='#d7a47e';ctx.beginPath();ctx.arc(0,-20,5,0,7);ctx.fill();ctx.restore()}
+function vehicle(x,y,s,color,van=false,hero=false){ctx.save();ctx.translate(x,y);ctx.scale(s,s);ctx.fillStyle='#111820';ctx.beginPath();ctx.ellipse(0,13,van?24:18,7,0,0,7);ctx.fill();ctx.fillStyle=color;ctx.beginPath();ctx.moveTo(van?-20:-15,-8);ctx.lineTo(van?-17:-12,-28);ctx.quadraticCurveTo(0,-35,van?17:12,-28);ctx.lineTo(van?20:15,-8);ctx.closePath();ctx.fill();ctx.fillStyle='#a9d4e4';ctx.beginPath();ctx.moveTo(-13,-25);ctx.lineTo(13,-25);ctx.lineTo(15,-11);ctx.lineTo(-15,-11);ctx.fill();ctx.fillStyle='#252d35';ctx.fillRect(-19,-9,38,17);ctx.fillStyle='#f7e8bb';ctx.fillRect(-15,-7,7,4);ctx.fillRect(8,-7,7,4);ctx.fillStyle='#e7bd37';ctx.fillRect(-13,-31,26,5);ctx.fillStyle='#111';ctx.font='bold 5px Arial';ctx.textAlign='center';ctx.fillText(hero?'ANKARA • 06': '06',0,-27);ctx.restore()}
+function draw(){
+ time+=.016;drawRoad();
+ // roadside people
+ walkers.forEach(p=>{let z=(p.z+dist*.0018)%1.1;if(z<.12)z+=1.1;let y=roadY(z),x=W/2+p.side*(roadHalf(z)+W*.055);person(x,y,0.35+z*.75,p.shirt,p.phase)});
+ // traffic
+ traffic.forEach(t=>{t.z-=speed*.0007;if(t.z<.08){t.z=1.1;t.x=rnd(-.8,.8)}let z=t.z,y=roadY(z),x=W/2+t.x*roadHalf(z);vehicle(x,y,0.25+z*.85,t.color,t.type==='van')});
+ // stop sign when close
+ let stopNear=(dist%650)>510;if(stopNear){ctx.fillStyle='#f4d64b';ctx.fillRect(W*.76,H*.44,5,H*.1);ctx.fillStyle='#17232d';ctx.fillRect(W*.68,H*.42,W*.16,22);ctx.fillStyle='white';ctx.font='bold 10px Arial';ctx.textAlign='center';ctx.fillText('DURAK',W*.76,H*.435)}
+ // player dolmuş
+ let px=W/2+lane*W*.17,py=H*.82;vehicle(px,py,1.8,'#f3c72e',true,true);
+ // shadow/ dashboard
+ ctx.fillStyle='#101a23cc';ctx.fillRect(0,H-5,W,5);
+ if(started){dist+=speed*.08;fuel=Math.max(0,fuel-speed*.0007);if(speed>0&&Math.random()<.001){rating=Math.max(2,rating-.02)}}
+ document.getElementById('cash').textContent='💵 '+Math.round(cash)+' ₺';document.getElementById('pass').textContent='👥 '+passengers+' yolcu';document.getElementById('fuel').textContent='⛽ %'+Math.round(fuel);document.getElementById('rating').textContent='⭐ '+rating.toFixed(1);
+ if(stopTimer>0){stopTimer--;if(stopTimer===1){let got=Math.floor(rnd(1,4));passengers+=got;cash+=got*25;show('Yolcular bindi! +'+(got*25)+' ₺')}}
+ if(msgTimer>0){msgTimer--;if(msgTimer===0)document.getElementById('msg').style.display='none'}
+ requestAnimationFrame(draw)
+}
+function show(t){let m=document.getElementById('msg');m.textContent=t;m.style.display='block';msgTimer=130}
+function start(){started=true;document.getElementById('start').style.display='none';show('Kızılay seferi başladı! İlk durağa doğru ilerle.')}
+document.getElementById('start').addEventListener('click',start);
+let keys={};function bind(id,key){let b=document.getElementById(id);let on=e=>{e.preventDefault();keys[key]=true;b.classList.add('down')},off=e=>{e.preventDefault();keys[key]=false;b.classList.remove('down')};b.addEventListener('pointerdown',on);['pointerup','pointercancel','pointerleave'].forEach(ev=>b.addEventListener(ev,off))}
+bind('left','left');bind('right','right');bind('gas','gas');bind('brake','brake');
+function update(){if(keys.gas&&started)speed=Math.min(9,speed+.11);else speed=Math.max(0,speed-.035);if(keys.brake)speed=Math.max(0,speed-.24);if(keys.left)lane=Math.max(-1.3,lane-.025);if(keys.right)lane=Math.min(1.3,lane+.025);if(fuel<=0)speed=0;
+ // stop arrival
+ if(started&&speed<1&&dist%650>535&&dist%650<565&&stopTimer===0){stopTimer=100;show(stops[Math.min(stopIndex,4)]+' durağı: Yolcular iniyor...');if(passengers){cash+=passengers*20;passengers=0}stopIndex=Math.min(4,stopIndex+1)}
+ setTimeout(update,30)}
+update();draw();
+})();
+</script>
+</body></html>
