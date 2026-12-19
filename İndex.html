@@ -1,0 +1,129 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<title>Ankara Dolmuşçu</title>
+<style>
+:root{--yellow:#f5c400;--ink:#17202b;--muted:#64748b}
+*{box-sizing:border-box}body{margin:0;background:#101923;color:#f8fafc;font-family:system-ui,-apple-system,Segoe UI,sans-serif;touch-action:manipulation}
+#app{max-width:760px;margin:auto;min-height:100dvh;background:linear-gradient(180deg,#182b3b,#0d1722);padding:12px}
+header{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:10px}
+h1{font-size:20px;margin:0;color:var(--yellow);letter-spacing:.5px} .sub{font-size:11px;color:#b8c6d4}
+.pill{background:#26394a;border:1px solid #40566a;border-radius:20px;padding:7px 10px;font-size:12px}
+.stats{display:grid;grid-template-columns:repeat(4,1fr);gap:7px;margin:10px 0}
+.stat{background:#203344;border:1px solid #344d61;border-radius:12px;padding:8px;text-align:center}.stat small{display:block;color:#9fb2c3;font-size:10px}.stat b{font-size:15px}
+.scene{position:relative;border-radius:16px;overflow:hidden;border:2px solid #53697a;background:#8cc7d4}
+canvas{display:block;width:100%;height:auto;aspect-ratio:1.35}
+.overlay{position:absolute;left:10px;top:10px;background:#10202bdc;border:1px solid #ffffff40;border-radius:10px;padding:7px 10px;font-size:12px;max-width:78%}
+.notice{margin:10px 0;background:#24394a;border-radius:12px;padding:10px 12px;min-height:44px;font-size:13px;color:#f8e7a1}
+.row{display:flex;gap:8px;align-items:center;justify-content:space-between}.panel{background:#1b2d3c;border:1px solid #344b5e;border-radius:14px;padding:11px;margin-top:10px}
+h2{font-size:14px;margin:0 0 8px;color:#f5d45c}
+.controls{display:grid;grid-template-columns:1fr 1fr 1fr;gap:9px;margin-top:10px}
+button{border:0;border-radius:13px;padding:13px 8px;font-weight:800;font-size:14px;color:#10202b;background:#f5c400;box-shadow:0 3px 0 #a17d00;touch-action:none}
+button:active{transform:translateY(2px);box-shadow:0 1px 0 #a17d00}
+button.secondary{background:#c5d4df;box-shadow:0 3px 0 #718391}button.red{background:#ff8c70;box-shadow:0 3px 0 #a64d3a}
+button:disabled{opacity:.4}
+#start{position:absolute;inset:0;background:#0b1722df;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:24px}
+#start h2{font-size:25px;color:var(--yellow)}#start p{max-width:400px;line-height:1.5;color:#d7e1e8}
+#start button{min-width:190px;font-size:16px}
+.bar{height:8px;background:#42596b;border-radius:8px;overflow:hidden;margin-top:5px}.bar span{display:block;height:100%;background:#f5c400;width:100%}
+.footer{font-size:10px;color:#8fa2b2;text-align:center;margin:12px 0}
+@media(min-width:600px){#app{margin:18px auto;border-radius:20px;min-height:calc(100dvh - 36px)}}
+</style></head>
+<body><main id="app">
+<header><div><h1>🚐 ANKARA DOLMUŞÇU</h1><div class="sub">Şoför sensin • Yolcu bekliyor!</div></div><div class="pill" id="clock">08:00 • Pazartesi</div></header>
+<section class="stats">
+<div class="stat"><small>💵 KASA</small><b id="cash">₺0</b></div><div class="stat"><small>👥 YOLCU</small><b id="pax">0</b></div><div class="stat"><small>⛽ YAKIT</small><b id="fuel">100%</b></div><div class="stat"><small>⭐ MEMNUNİYET</small><b id="rating">100</b></div>
+</section>
+<div class="scene"><canvas id="game" width="900" height="665"></canvas><div class="overlay" id="route">📍 Kızılay → Sıhhiye → Ulus → Keçiören</div>
+<div id="start"><h2>ANKARA DOLMUŞÇU</h2><p>Kızılay'dan sefere çık. Duraklarda yolcu al, güzergâhta ilerle, ücretleri topla. Trafiğe dikkat et; ani fren ve kırmızı ışık ceza yazdırır!</p><p><b>Kontroller:</b> Gaz ile ilerle • Fren ile yavaşla • DURAK'ta yolcu al/indir</p><button id="startBtn">SEFERE BAŞLA</button></div></div>
+<div class="notice" id="msg">Kontak kapalı. Sefer başlamak üzere…</div>
+<div class="panel"><div class="row"><h2>🚏 Sıradaki durak</h2><b id="stopName">Kızılay</b></div><div class="row"><span id="distance">Duraktan çıkışa hazır</span><span id="speed">0 km/sa</span></div><div class="bar"><span id="progress"></span></div></div>
+<div class="controls">
+<button class="secondary" id="left">◀ SOL</button><button class="secondary" id="brake">FREN</button><button class="secondary" id="right">SAĞ ▶</button>
+<button id="horn">📣 KORNA</button><button id="gas">GAZ</button><button class="red" id="stop">🚏 DURAK</button>
+</div>
+<div class="panel"><div class="row"><h2>🧾 Günlük hesap</h2><span id="dayResult">Sefer sürüyor</span></div><div class="row"><span>Toplam yolcu geliri</span><b id="income">₺0</b></div><div class="row"><span>Yakıt gideri</span><b id="expense">₺0</b></div><div class="row"><span>Trafik cezası</span><b id="fine">₺0</b></div><button class="secondary" id="end" style="width:100%;margin-top:10px">GÜNÜ BİTİR</button></div>
+<div class="footer">Bu oyun kurgusal bir Ankara dolmuş simülasyonudur. Gerçek trafik ve ücret tarifesi değildir.</div>
+</main>
+<script>
+const c=document.getElementById('game'),ctx=c.getContext('2d');
+const $=id=>document.getElementById(id);
+const stops=['Kızılay','Sıhhiye','Ulus','Dışkapı','Etlik','Keçiören'];
+let running=false, speed=0,lane=0,progress=0,stop=0,cash=0,passengers=0,fuel=100,rating=100,income=0,expense=0,fines=0,minute=0,atStop=false,traffic=0,braking=false,accelerating=false,steer=0,dayEnded=false;
+let cars=[{x:210,y:250,v:1.2},{x:700,y:340,v:.8},{x:480,y:170,v:1.5}];
+function draw(){
+ const w=900,h=665;ctx.clearRect(0,0,w,h);
+ // Ankara skyline
+ ctx.fillStyle='#9bd0d6';ctx.fillRect(0,0,w,h);
+ ctx.fillStyle='#dce8d5';ctx.fillRect(0,0,w,250);
+ for(let i=0;i<11;i++){let x=i*95-10;ctx.fillStyle=['#d8b99b','#b6c8c6','#e7d2ae'][i%3];ctx.fillRect(x,115+(i%3)*22,65,130);ctx.fillStyle='#78969b';for(let j=0;j<3;j++)for(let k=0;k<3;k++)ctx.fillRect(x+10+j*17,130+(i%3)*22+k*27,8,12)}
+ // road
+ ctx.fillStyle='#3e4852';ctx.beginPath();ctx.moveTo(190,665);ctx.lineTo(320,215);ctx.lineTo(580,215);ctx.lineTo(760,665);ctx.closePath();ctx.fill();
+ ctx.fillStyle='#f5d76e';ctx.beginPath();ctx.moveTo(465,665);ctx.lineTo(448,215);ctx.lineTo(455,215);ctx.lineTo(485,665);ctx.fill();
+ ctx.strokeStyle='#e7e8d9';ctx.lineWidth=5;ctx.setLineDash([30,25]);ctx.beginPath();ctx.moveTo(300,665);ctx.lineTo(380,215);ctx.moveTo(640,665);ctx.lineTo(540,215);ctx.stroke();ctx.setLineDash([]);
+ // sidewalks
+ ctx.fillStyle='#aab7a9';ctx.beginPath();ctx.moveTo(0,665);ctx.lineTo(190,665);ctx.lineTo(320,215);ctx.lineTo(0,215);ctx.fill();ctx.beginPath();ctx.moveTo(760,665);ctx.lineTo(900,665);ctx.lineTo(580,215);ctx.lineTo(580,215);ctx.fill();
+ // stop sign
+ ctx.fillStyle='#fff';ctx.fillRect(45,315,115,65);ctx.fillStyle='#d51f32';ctx.font='bold 22px Arial';ctx.fillText('DOLMUŞ',55,343);ctx.font='bold 14px Arial';ctx.fillStyle='#27313a';ctx.fillText(stops[stop],55,365);
+ // other traffic
+ cars.forEach((car,i)=>{let x=car.x+Math.sin(progress/80+i)*25,y=car.y+((progress*.45+i*100)%400);drawCar(x,y,i===1?'#e6e8e8':'#526f8d',.65)});
+ // player dolmus
+ let px=450+lane*65,py=485;drawCar(px,py,'#f4c400',1.25,true);
+ ctx.fillStyle='#1c2a35';ctx.font='bold 18px Arial';ctx.fillText('ANKARA',px-38,py+12);
+ ctx.fillStyle='#fff';ctx.font='bold 14px Arial';ctx.fillText('DURAK: '+stops[stop],20,35);
+ ctx.fillStyle='#243746';ctx.font='15px Arial';ctx.fillText('Trafik yoğunluğu: '+(traffic>65?'Yoğun':traffic>35?'Orta':'Açık'),20,62);
+}
+function drawCar(x,y,color,s=1,player=false){
+ ctx.save();ctx.translate(x,y);ctx.scale(s,s);
+ ctx.fillStyle='#18232d';ctx.fillRect(-36,-55,72,120);
+ ctx.fillStyle=color;ctx.fillRect(-32,-58,64,112);
+ ctx.fillStyle='#8fc5d2';ctx.fillRect(-25,-48,50,28);ctx.fillRect(-25,20,50,22);
+ ctx.fillStyle='#263a48';ctx.fillRect(-28,-13,56,27);
+ ctx.fillStyle='#fff4c8';ctx.fillRect(-27,-55,15,6);ctx.fillRect(12,-55,15,6);
+ ctx.fillStyle='#e84d3c';ctx.fillRect(-27,48,13,6);ctx.fillRect(14,48,13,6);
+ ctx.fillStyle='#111';ctx.fillRect(-39,-35,6,23);ctx.fillRect(33,-35,6,23);ctx.fillRect(-39,27,6,23);ctx.fillRect(33,27,6,23);
+ if(player){ctx.fillStyle='#17212a';ctx.font='bold 11px Arial';ctx.textAlign='center';ctx.fillText('06 DLM 06',0,4)}
+ ctx.restore();
+}
+function updateUI(){
+ $('cash').textContent='₺'+Math.round(cash);$('pax').textContent=passengers;$('fuel').textContent=Math.max(0,Math.round(fuel))+'%';$('rating').textContent=Math.round(rating);
+ $('speed').textContent=Math.round(speed*1.5)+' km/sa';$('stopName').textContent=stops[stop];$('income').textContent='₺'+income;$('expense').textContent='₺'+expense;$('fine').textContent='₺'+fines;
+ $('progress').style.width=Math.min(100,progress/4)+'%';$('distance').textContent=atStop?'Duraktasın — yolcu işlemi yap':'Durağa '+Math.max(0,Math.round((400-progress%400)/4))+' m';
+ $('clock').textContent=String(8+Math.floor(minute/60)).padStart(2,'0')+':'+String(minute%60).padStart(2,'0')+' • Pazartesi';
+}
+function say(t){$('msg').textContent=t}
+function tick(){
+ if(!running||dayEnded)return;
+ if(accelerating&&!atStop){speed=Math.min(80,speed+0.45);fuel-=.012}
+ else if(braking)speed=Math.max(0,speed-1.5);else speed=Math.max(0,speed-.12);
+ if(steer)lane=Math.max(-1.4,Math.min(1.4,lane+steer*.035));
+ progress+=speed*.12;minute+=.12;traffic=Math.max(5,Math.min(95,traffic+Math.sin(progress/220)*.7));
+ if(fuel<=0){fuel=0;speed=0;say('⛽ Yakıt bitti! Sefer durdu. Gün sonu yapabilirsin.')}
+ if(speed>55&&Math.random()<.003){fines+=500;cash-=500;rating-=5;say('🚨 Hız sınırını aştın! ₺500 ceza yazıldı.')}
+ if(Math.random()<.0015&&speed>35){fines+=300;cash-=300;rating-=3;say('🚦 Kırmızı ışık ihlali! ₺300 ceza.')}
+ if(progress>=(stop+1)*400){atStop=true;speed=0;accelerating=false;say('🚏 '+stops[stop]+' durağına geldin. DURAK düğmesine basarak yolcu al/indir.')}
+ if(minute>=600){endDay()}
+ draw();updateUI();requestAnimationFrame(tick);
+}
+function start(){if(running)return;running=true;$('start').style.display='none';say('Kontak açıldı! Kızılay’dan sefere çıktın. İlk durağa yaklaş.');requestAnimationFrame(tick)}
+$('startBtn').onclick=start;
+$('stop').onclick=()=>{
+ if(!running||dayEnded)return;
+ if(!atStop){if(speed>8){say('Önce yavaşla! Hareket halindeyken yolcu alamazsın.');rating=Math.max(0,rating-1);return}say('Henüz durağa gelmedin. Güzergâhta ilerle.');return}
+ const leaving=Math.min(passengers,Math.floor(Math.random()*3));passengers-=leaving;
+ const entering=2+Math.floor(Math.random()*5);passengers+=entering;
+ const fare= entering*25+leaving*25;cash+=fare;income+=fare;rating=Math.min(100,rating+1);
+ say('💰 '+entering+' yolcu bindi, '+leaving+' yolcu indi. ₺'+fare+' ücret topladın. Sonraki durak: '+stops[(stop+1)%stops.length]+'.');
+ stop=(stop+1)%stops.length;atStop=false;progress=stop*400+8;updateUI();draw();
+};
+$('end').onclick=endDay;
+function endDay(){if(dayEnded)return;dayEnded=true;running=false;accelerating=false;cash-=expense;let net=income-expense-fines;$('dayResult').textContent='Net: ₺'+net;say('🌙 Sefer bitti! Bugünkü net kazancın: ₺'+net+'. Yeni gün için sayfayı yenile.');}
+function bindHold(id,down,up){let b=$(id);b.addEventListener('pointerdown',e=>{e.preventDefault();down()});['pointerup','pointercancel','pointerleave'].forEach(ev=>b.addEventListener(ev,up))}
+bindHold('gas',()=>accelerating=true,()=>accelerating=false);
+bindHold('brake',()=>braking=true,()=>braking=false);
+bindHold('left',()=>steer=-1,()=>steer=0);bindHold('right',()=>steer=1,()=>steer=0);
+$('horn').onclick=()=>{say('📣 DAAAT! Yol verdiler.');rating=Math.min(100,rating+0.2)};
+setInterval(()=>{if(running&&!dayEnded&&fuel>0&&Math.random()<.12){expense+=8;fuel-=.08;updateUI()}},2500);
+draw();updateUI();
+</script></body></html>
